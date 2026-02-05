@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NutriTrack - Indian Weight Loss Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@latest"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body { font-family: 'Inter', sans-serif; }
+        
+        .glass-effect {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .dark .glass-effect {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        .card-hover {
+            transition: all 0.3s ease;
+        }
+        
+        .card-hover:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        
+        .slide-in {
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        .pulse-ring {
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.5; }
+            100% { transform: scale(1.2); opacity: 0; }
+        }
+        
+        .scanner-overlay {
+            background: linear-gradient(to bottom, transparent 40%, rgba(0,0,0,0.7) 100%);
+        }
+        
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            animation: confetti-fall 3s linear forwards;
+        }
+        
+        @keyframes confetti-fall {
+            0% { transform: translateY(-100vh) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+        
+        .hidden { display: none !important; }
+        
+        .tab-active {
+            border-bottom: 2px solid #667eea;
+            color: #667eea;
+        }
+        
+        .dark .tab-active {
+            border-color: #818cf8;
+            color: #818cf8;
+        }
+        
+        input[type="file"] { display: none; }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-100 transition-colors duration-300">
+    <!-- App Container -->
+    <div id="app" class="min-h-screen flex flex-col">
+        
+        <!-- Onboarding / Profile Setup (Initially Visible) -->
+        <div id="onboarding-screen" class="fixed inset-0 bg-white dark:bg-gray-900 z-50 overflow-y-auto">
+            <div class="max-w-md mx-auto p-6 space-y-6">
+                <div class="text-center mb-8">
+                    <div class="w-20 h-20 gradient-bg rounded-full flex items-center justify-center mx-auto mb-4">
+                        <i class="fas fa-leaf text-3xl text-white"></i>
+                    </div>
+                    <h1 class="text-3xl font-bold mb-2">NutriTrack</h1>
+                    <p class="text-gray-600 dark:text-gray-400">Your Personal Indian Weight Loss Companion</p>
+                </div>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Gender</label>
+                        <div class="grid grid-cols-2 gap-3">
+                            <button onclick="selectGender('male')" id="btn-male" class="gender-btn p-4 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-center hover:border-blue-500 transition-colors">
+                                <i class="fas fa-male text-2xl mb-1"></i>
+                                <div class="font-medium">Male</div>
+                            </button>
+                            <button onclick="selectGender('female')" id="btn-female" class="gender-btn p-4 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-center hover:border-pink-500 transition-colors">
+                                <i class="fas fa-female text-2xl mb-1"></i>
+                                <div class="font-medium">Female</div>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Age (years)</label>
+                            <input type="number" id="age" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800" placeholder="30">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Height (cm)</label>
+                            <input type="number" id="height" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800" placeholder="170">
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Current Weight (kg)</label>
+                            <input type="number" id="current-weight" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800" placeholder="80">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Target Weight (kg)</label>
+                            <input type="number" id="target-weight" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800" placeholder="70">
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Activity Level</label>
+                        <select id="activity-level" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800">
+                            <option value="1.2">Sedentary (Office job, no exercise)</option>
+                            <option value="1.375">Light Active (1-3 days/week)</option>
+                            <option value="1.55">Moderate Active (3-5 days/week)</option>
+                            <option value="1.725">Very Active (6-7 days/week)</option>
+                            <option value="1.9">Super Active (Physical job + exercise)</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Weight Loss Goal</label>
+                        <select id="loss-goal" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800">
+                            <option value="conservative">Conservative (5-7 kg - 15-20% deficit)</option>
+                            <option value="moderate" selected>Moderate (8-12 kg - 20-25% deficit)</option>
+                            <option value="aggressive">Aggressive (13+ kg - 25-30% deficit)</option>
+                        </select>
+                        <p id="goal-warning" class="text-xs text-orange-500 mt-1 hidden">⚠️ Aggressive loss requires medical supervision</p>
+                    </div>
+                    
+                    <button onclick="completeOnboarding()" class="w-full gradient-bg text-white py-4 rounded-xl font-semibold text-lg hover:opacity-90 transition-opacity mt-6">
+                        Start My Journey <i class="fas fa-arrow-right ml-2"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Navigation -->
+        <nav class="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 z-40">
+            <div class="flex justify-around items-center h-16">
+                <button onclick="showTab('dashboard')" class="nav-btn flex flex-col items-center p-2 text-gray-500 hover:text-blue-500" data-tab="dashboard">
+                    <i class="fas fa-home text-xl mb-1"></i>
+                    <span class="text-xs">Home</span>
+                </button>
+                <button onclick="showTab('food')" class="nav-btn flex flex-col items-center p-2 text-gray-500 hover:text-blue-500" data-tab="food">
+                    <div class="relative -top-6 bg-gradient-to-r from-blue-500 to-purple-600 w-14 h-14 rounded-full flex items-center justify-center shadow-lg">
+                        <i class="fas fa-plus text-white text-xl"></i>
+                    </div>
+                </button>
+                <button onclick="showTab('progress')" class="nav-btn flex flex-col items-center p-2 text-gray-500 hover:text-blue-500" data-tab="progress">
+                    <i class="fas fa-chart-line text-xl mb-1"></i>
+                    <span class="text-xs">Progress</span>
+                </button>
+            </div>
+        </nav>
+
+        <!-- Main Content Areas -->
+        <main class="flex-1 pb-20 pt-4 px-4 max-w-md mx-auto w-full">
+            
+            <!-- Dashboard Tab -->
+            <div id="dashboard-tab" class="tab-content space-y-4 slide-in">
+                <!-- Header -->
+                <div class="flex justify-between items-center mb-4">
+                    <div>
+                        <h2 class="text-2xl font-bold">Hello! 👋</h2>
+                        <p class="text-sm text-gray-600 dark:text-gray-400" id="current-date">Today</p>
+                    </div>
+                    <button onclick="toggleDarkMode()" class="p-2 rounded-full bg-gray-200 dark:bg-gray-700">
+                        <i class="fas fa-moon dark:hidden"></i>
+                        <i class="fas fa-sun hidden dark:block text-yellow-400"></i>
+                    </button>
+                </div>
+
+                <!-- Calorie Card -->
+                <div class="gradient-bg rounded-2xl p-6 text-white relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-white opacity-10 rounded-full -mr-16 -mt-16"></div>
+                    <div class="relative z-10">
+                        <div class="flex justify-between items-start mb-4">
+                            <div>
+                                <p class="text-white/80 text-sm">Daily Calories</p>
+                                <h3 class="text-3xl font-bold" id="calories-remaining">2000</h3>
+                                <p class="text-white/80 text-xs">kcal remaining</p>
+                            </div>
+                            <div class="text-right">
+                                <div class="w-16 h-16 relative">
+                                    <svg class="w-16 h-16 transform -rotate-90">
+                                        <circle cx="32" cy="32" r="28" stroke="rgba(255,255,255,0.2)" stroke-width="4" fill="none"/>
+                                        <circle id="calorie-progress" cx="32" cy="32" r="28" stroke="white" stroke-width="4" fill="none" 
+                                                stroke-dasharray="175.9" stroke-dashoffset="0" class="transition-all duration-500"/>
+                                    </svg>
+                                    <div class="absolute inset-0 flex items-center justify-center text-xs font-bold" id="calorie-percent">0%</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-3 gap-2 text-center text-sm">
+                            <div class="bg-white/20 rounded-lg p-2">
+                                <div class="font-bold" id="protein-val">0g</div>
+                                <div class="text-xs text-white/70">Protein</div>
+                            </div>
+                            <div class="bg-white/20 rounded-lg p-2">
+                                <div class="font-bold" id="carbs-val">0g</div>
+                                <div class="text-xs text-white/70">Carbs</div>
+                            </div>
+                            <div class="bg-white/20 rounded-lg p-2">
+                                <div class="font-bold" id="fats-val">0g</div>
+                                <div class="text-xs text-white/70">Fats</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Streak & Badges -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm card-hover">
+                        <div class="flex items-center gap-2 mb-2">
+                            <div class="w-8 h-8 bg-orange-100 dark:bg-orange-900 rounded-full flex items-center justify-center">
+                                <i class="fas fa-fire text-orange-500 text-sm"></i>
+                            </div>
+                            <span class="text-2xl font-bold" id="streak-count">0</span>
+                        </div>
+                        <p class="text-xs text-gray-600 dark:text-gray-400">Day Streak</p>
+                    </div>
+                    <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm card-hover">
+                        <div class="flex items-center gap-2 mb-2">
+                            <div class="w-8 h-8 bg-purple-100 dark:bg-purple-900 rounded-full flex items-center justify-center">
+                                <i class="fas fa-trophy text-purple-500 text-sm"></i>
+                            </div>
+                            <span class="text-lg font-bold" id="next-milestone">5kg</span>
+                        </div>
+                        <p class="text-xs text-gray-600 dark:text-gray-400">Next Goal</p>
+                    </div>
+                </div>
+
+                <!-- Weight Progress Mini -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-semibold">Weight Progress</h3>
+                        <button onclick="showTab('progress')" class="text-blue-500 text-sm">View All</button>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <div class="text-center">
+                            <div class="text-xs text-gray-500">Start</div>
+                            <div class="font-bold" id="start-weight-display">--</div>
+                        </div>
+                        <div class="flex-1 h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                            <div id="weight-progress-bar" class="h-full bg-gradient-to-r from-blue-500 to-purple-600 w-0 transition-all duration-500"></div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-xs text-gray-500">Goal</div>
+                            <div class="font-bold" id="goal-weight-display">--</div>
+                        </div>
+                    </div>
+                    <div class="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
+                        Current: <span class="font-bold text-blue-600" id="current-weight-display">--</span> kg
+                    </div>
+                </div>
+
+                <!-- Today's Log -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm">
+                    <h3 class="font-semibold mb-3">Today's Food Log</h3>
+                    <div id="food-log-list" class="space-y-2 max-h-64 overflow-y-auto">
+                        <p class="text-gray-400 text-center py-4">No food logged yet today</p>
+                    </div>
+                </div>
+
+                <!-- Safety Warnings -->
+                <div id="safety-alerts" class="space-y-2"></div>
+            </div>
+
+            <!-- Food Logging Tab -->
+            <div id="food-tab" class="tab-content hidden space-y-4 slide-in">
+                <div class="flex items-center gap-4 mb-4">
+                    <button onclick="showTab('dashboard')" class="p-2 rounded-full bg-gray-100 dark:bg-gray-800">
+                        <i class="fas fa-arrow-left"></i>
+                    </button>
+                    <h2 class="text-2xl font-bold">Log Food</h2>
+                </div>
+
+                <!-- Food Scanner -->
+                <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm">
+                    <h3 class="font-semibold mb-3">📸 AI Food Scanner</h3>
+                    <div class="relative aspect-video bg-gray-100 dark:bg-gray-700 rounded-xl overflow-hidden mb-3" id="scanner-container">
+                        <video id="camera-feed" class="absolute inset-0 w-full h-full object-cover hidden" autoplay playsinline></video>
+                        <img id="captured-image" class="absolute inset-0 w-full h-full object-cover hidden">
+                        <div id="scanner-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-gray-400">
+                            <i class="fas fa-camera text-4xl mb-2"></i>
+                            <p class="text-sm">Take a photo or upload</p>
+                        </div>
+                        <div id="scanner-processing" class="absolute inset-0 bg-black/50 hidden flex items-center justify-center">
+                            <div class="text-white text-center">
+                                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-2"></div>
+                                <p>Analyzing food...</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="flex gap-2">
+                        <button onclick="startCamera()" id="btn-camera" class="flex-1 bg-blue-500 text-white py-3 rounded-lg font-medium hover:bg-blue-600 transition-colors">
+                            <i class="fas fa-camera mr-2"></i>Camera
+                        </button>
+                        <button onclick="captureImage()" id="btn-capture" class="flex-1 bg-red-500 text-white py-3 rounded-lg font-medium hidden">
+                            <i class="fas fa-circle mr-2"></i>Capture
+                        </button>
+                        <label class="flex-1 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 py-3 rounded-lg font-medium text-center cursor-pointer hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors">
+                            <i class="fas fa-upload mr-2"></i>Upload
+                            <input type="file" accept="image/*" onchange="handleImageUpload(event)">
+                        </label>
+                    </div>
+                    
+                    <!-- AI Results -->
+                    <div id="ai-results" class="mt-4 hidden">
+                        <div class="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3 mb-3">
+                            <div class="flex justify-between items-start mb-2">
+                                <div>
+                                    <p class="text-sm text-gray-600 dark:text-gray-400">Detected:</p>
+                                    <h4 class="font-bold text-lg" id="detected-food">--</h4>
+                                </div>
+                                <span class="bg-blue-100 dark:bg-blue-800 text-blue-800 dark:text-blue-200 text-xs px-2 py-1 rounded-full" id="confidence-score">--%</span>
+                            </div>
+                            <p class="text-xs text-gray-500">This is an estimate. Please verify and adjust.</p>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-2 mb-3">
+                            <div>
+                                <label class="text-xs font-medium mb-1 block">Portion Size</label>
+                                <select id="portion-select" class="w-full p-2 border rounded-lg text-sm bg-white dark:bg-gray-700">
+                                    <option value="small">Small (1/2 serving)</option>
+                                    <option value="medium" selected>Medium (1 serving)</option>
+                                    <option value="large">Large (1.5 servings)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs font-medium mb-1 block">Calories</label>
+                                <input type="number" id="manual-calories" class="w-full p-2 border rounded-lg text-sm bg-white dark:bg-gray-700">
+                            </div>
+                        </div>
+                        
+                        <button onclick="confirmFoodEntry()" class="w-full bg-green-500 text-white py-3 rounded-lg font-medium hover:bg-green-600 transition-colors">
+                            <i class="fas fa-check mr-2"></i>Add to Log
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Manual Entry -->
+                <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm">
+                    <h3 class="font-semibold mb-3">🍛 Indian Food Database</h3>
+                    <input type="text" id="food-search" placeholder="Search dishes (e.g., 'Paneer', 'Dal')..." 
+                           class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg mb-3 bg-white dark:bg-gray-700"
+                           oninput="searchFoodDatabase(this.value)">
+                    
+                    <div id="food-database-results" class="space-y-2 max-h-64 overflow-y-auto">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <!-- Quick Add -->
+                <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm">
+                    <h3 class="font-semibold mb-3">⚡ Quick Add</h3>
+                    <div class="grid grid-cols-2 gap-2" id="quick-add-buttons">
+                        <!-- Populated by favorites -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Progress Tab -->
+            <div id="progress-tab" class="tab-content hidden space-y-4 slide-in">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-2xl font-bold">Progress</h2>
+                    <button onclick="exportData()" class="text-sm bg-gray-200 dark:bg-gray-700 px-3 py-2 rounded-lg">
+                        <i class="fas fa-download mr-1"></i>Export
+                    </button>
+                </div>
+
+                <!-- Weight Entry -->
+                <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm">
+                    <h3 class="font-semibold mb-3">⚖️ Log Weight</h3>
+                    <div class="flex gap-2">
+                        <input type="number" id="new-weight" step="0.1" placeholder="Today's weight (kg)" 
+                               class="flex-1 p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700">
+                        <button onclick="logWeight()" class="bg-blue-500 text-white px-6 rounded-lg font-medium hover:bg-blue-600">
+                            Save
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-2">Recommended: Weigh yourself at the same time daily</p>
+                </div>
+
+                <!-- Weight Chart -->
+                <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm">
+                    <h3 class="font-semibold mb-3">Weight Trend</h3>
+                    <div class="h-64">
+                        <canvas id="weightChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Insights -->
+                <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm">
+                    <h3 class="font-semibold mb-3">📊 Insights</h3>
+                    <div class="space-y-3" id="insights-container">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <!-- Achievements -->
+                <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm">
+                    <h3 class="font-semibold mb-3">🏆 Achievements</h3>
+                    <div class="grid grid-cols-3 gap-3" id="achievements-grid">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- Warnings Modal -->
+        <div id="warning-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+            <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 max-w-sm w-full">
+                <div class="text-center mb-4">
+                    <div class="w-16 h-16 bg-red-100 dark:bg-red-900 rounded-full flex items-center justify-center mx-auto mb-3">
+                        <i class="fas fa-exclamation-triangle text-red-500 text-2xl"></i>
+                    </div>
+                    <h3 class="text-xl font-bold mb-2" id="warning-title">Warning</h3>
+                    <p class="text-gray-600 dark:text-gray-400 text-sm" id="warning-message">Message</p>
+                </div>
+                <div class="bg-yellow-50 dark:bg-yellow-900/30 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3 mb-4">
+                    <p class="text-xs text-yellow-800 dark:text-yellow-200">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        Healthy weight loss is 0.5-1kg per week. Rapid loss may indicate muscle loss or water weight.
+                    </p>
+                </div>
+                <button onclick="closeWarning()" class="w-full bg-blue-500 text-white py-3 rounded-lg font-medium">
+                    I Understand
+                </button>
+            </div>
+        </div>
+
+        <!-- Celebration Overlay -->
+        <div id="celebration" class="fixed inset-0 pointer-events-none z-50 hidden"></div>
+    </div>
+
+    <script>
+        // ==========================================
+        // INDIAN FOOD DATABASE (30+ Dishes)
+        // ==========================================
+        const indianFoodDatabase = {
+            breakfast: [
+                { name: "Poha", calories: 180, protein: 4, carbs: 35, fats: 3, fiber: 2, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Upma", calories: 200, protein: 6, carbs: 35, fats: 5, fiber: 3, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Idli (2 pieces)", calories: 120, protein: 4, carbs: 25, fats: 1, fiber: 2, portions: { small: 1, medium: 2, large: 3 } },
+                { name: "Dosa (Plain)", calories: 160, protein: 4, carbs: 30, fats: 3, fiber: 1, portions: { small: 0.5, medium: 1, large: 1.5 } },
+                { name: "Aloo Paratha", calories: 280, protein: 6, carbs: 40, fats: 12, fiber: 4, portions: { small: 0.5, medium: 1, large: 2 } },
+                { name: "Paneer Paratha", calories: 320, protein: 12, carbs: 38, fats: 14, fiber: 4, portions: { small: 0.5, medium: 1, large: 2 } },
+                { name: "Dhokla", calories: 150, protein: 6, carbs: 25, fats: 3, fiber: 2, portions: { small: 0.5, medium: 1, large: 2 } },
+                { name: "Thepla", calories: 220, protein: 5, carbs: 32, fats: 9, fiber: 3, portions: { small: 0.5, medium: 1, large: 2 } },
+                { name: "Puri Bhaji (2 puris)", calories: 350, protein: 6, carbs: 45, fats: 18, fiber: 4, portions: { small: 1, medium: 2, large: 3 } },
+                { name: "Sabudana Khichdi", calories: 300, protein: 3, carbs: 60, fats: 8, fiber: 1, portions: { small: 0.5, medium: 1, large: 1.5 } },
+                { name: "Rava Uttapam", calories: 190, protein: 5, carbs: 32, fats: 5, fiber: 2, portions: { small: 0.5, medium: 1, large: 2 } },
+                { name: "Medu Vada (1 piece)", calories: 150, protein: 4, carbs: 20, fats: 7, fiber: 1, portions: { small: 1, medium: 2, large: 3 } },
+                { name: "Misal Pav", calories: 380, protein: 14, carbs: 45, fats: 16, fiber: 8, portions: { small: 0.5, medium: 1, large: 1.5 } }
+            ],
+            lunch: [
+                { name: "Dal Tadka (1 cup) + Rice", calories: 320, protein: 14, carbs: 50, fats: 8, fiber: 8, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Rajma (1 cup) + Rice", calories: 340, protein: 16, carbs: 55, fats: 8, fiber: 12, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Chole (1 cup) + Rice", calories: 360, protein: 14, carbs: 58, fats: 9, fiber: 14, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Palak Paneer (1 cup) + 2 Roti", calories: 420, protein: 18, carbs: 35, fats: 24, fiber: 6, portions: { small: 0.75, medium: 1, large: 1.25 } },
+                { name: "Aloo Gobi (1 cup) + 2 Roti", calories: 280, protein: 8, carbs: 42, fats: 12, fiber: 6, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Baingan Bharta (1 cup) + 2 Roti", calories: 260, protein: 6, carbs: 38, fats: 12, fiber: 8, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Mix Veg Curry (1 cup) + 2 Roti", calories: 300, protein: 8, carbs: 40, fats: 14, fiber: 7, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Paneer Butter Masala (1 cup) + 2 Roti", calories: 550, protein: 22, carbs: 32, fats: 38, fiber: 4, portions: { small: 0.5, medium: 1, large: 1.25 } },
+                { name: "Kadhi Pakora (1 cup) + Rice", calories: 340, protein: 10, carbs: 48, fats: 14, fiber: 3, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Sambar (1 cup) + Rice", calories: 280, protein: 10, carbs: 50, fats: 6, fiber: 6, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Rasam (1 cup) + Rice", calories: 200, protein: 6, carbs: 40, fats: 3, fiber: 2, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Jeera Rice (1 cup)", calories: 220, protein: 4, carbs: 45, fats: 4, fiber: 2, portions: { small: 0.5, medium: 1, large: 1.5 } },
+                { name: "Veg Pulao (1 cup)", calories: 260, protein: 6, carbs: 48, fats: 6, fiber: 4, portions: { small: 0.5, medium: 1, large: 1.5 } },
+                { name: "Veg Biryani (1 cup)", calories: 320, protein: 8, carbs: 52, fats: 10, fiber: 4, portions: { small: 0.5, medium: 1, large: 1.5 } },
+                { name: "Roti/Chapati (1 piece)", calories: 80, protein: 3, carbs: 15, fats: 1, fiber: 2, portions: { small: 1, medium: 2, large: 3 } }
+            ],
+            dinner: [
+                { name: "Khichdi (1 cup)", calories: 240, protein: 8, carbs: 42, fats: 6, fiber: 4, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Dal Makhani (1 cup) + 2 Roti", calories: 480, protein: 18, carbs: 45, fats: 26, fiber: 8, portions: { small: 0.75, medium: 1, large: 1.25 } },
+                { name: "Paneer Tikka Masala (1 cup) + 2 Roti", calories: 520, protein: 24, carbs: 28, fats: 34, fiber: 4, portions: { small: 0.75, medium: 1, large: 1.25 } },
+                { name: "Matar Paneer (1 cup) + 2 Roti", calories: 420, protein: 18, carbs: 32, fats: 24, fiber: 6, portions: { small: 0.75, medium: 1, large: 1.25 } },
+                { name: "Bhindi Masala (1 cup) + 2 Roti", calories: 240, protein: 6, carbs: 35, fats: 10, fiber: 8, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Malai Kofta (2 pieces) + 2 Roti", calories: 480, protein: 12, carbs: 35, fats: 32, fiber: 4, portions: { small: 0.5, medium: 1, large: 1.5 } },
+                { name: "Veg Korma (1 cup) + 2 Roti", calories: 380, protein: 10, carbs: 38, fats: 22, fiber: 6, portions: { small: 0.75, medium: 1, large: 1.25 } },
+                { name: "Lauki Sabzi (1 cup) + 2 Roti", calories: 200, protein: 5, carbs: 32, fats: 8, fiber: 6, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Tawa Vegetables (1 cup) + 2 Roti", calories: 260, protein: 6, carbs: 35, fats: 12, fiber: 7, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Stuffed Capsicum (2 pieces)", calories: 180, protein: 6, carbs: 22, fats: 8, fiber: 5, portions: { small: 1, medium: 2, large: 3 } },
+                { name: "Mushroom Masala (1 cup) + 2 Roti", calories: 280, protein: 10, carbs: 32, fats: 14, fiber: 5, portions: { small: 0.75, medium: 1, large: 1.5 } },
+                { name: "Moong Dal Cheela (2 pieces)", calories: 200, protein: 12, carbs: 28, fats: 6, fiber: 4, portions: { small: 1, medium: 2, large: 3 } }
+            ]
+        };
+
+        // Combine all foods for search
+        const allFoods = [...indianFoodDatabase.breakfast, ...indianFoodDatabase.lunch, ...indianFoodDatabase.dinner];
+
+        // ==========================================
+        // STATE MANAGEMENT
+        // ==========================================
+        let appState = {
+            user: null,
+            todayLog: [],
+            weightHistory: [],
+            streak: 0,
+            achievements: [],
+            settings: {
+                darkMode: false,
+                favoriteFoods: []
+            }
+        };
+
+        let currentStream = null;
+        let detectedFoodItem = null;
+        let mobilenetModel = null;
+
+        // ==========================================
+        // INITIALIZATION
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadFromStorage();
+            initTensorFlow();
+            updateDate();
+            
+            // Check if onboarding needed
+            if (!appState.user) {
+                document.getElementById('onboarding-screen').classList.remove('hidden');
+            } else {
+                document.getElementById('onboarding-screen').classList.add('hidden');
+                initializeDashboard();
+            }
+            
+            // Setup goal change listener
+            document.getElementById('loss-goal').addEventListener('change', (e) => {
+                const warning = document.getElementById('goal-warning');
+                warning.classList.toggle('hidden', e.target.value !== 'aggressive');
+            });
+        });
+
+        // ==========================================
+        // TENSORFLOW AI INITIALIZATION
+        // ==========================================
+        async function initTensorFlow() {
+            try {
+                mobilenetModel = await mobilenet.load();
+                console.log('MobileNet loaded successfully');
+            } catch (e) {
+                console.error('Failed to load MobileNet:', e);
+            }
+        }
+
+        // ==========================================
+        // ONBOARDING & PROFILE
+        // ==========================================
+        let selectedGender = null;
+
+        function selectGender(gender) {
+            selectedGender = gender;
+            document.querySelectorAll('.gender-btn').forEach(btn => {
+                btn.classList.remove('border-blue-500', 'border-pink-500', 'bg-blue-50', 'bg-pink-50');
+            });
+            
+            const btn = document.getElementById(`btn-${gender}`);
+            if (gender === 'male') {
+                btn.classList.add('border-blue-500', 'bg-blue-50');
+            } else {
+                btn.classList.add('border-pink-500', 'bg-pink-50');
+            }
+        }
+
+        function completeOnboarding() {
+            const age = parseInt(document.getElementById('age').value);
+            const height = parseInt(document.getElementById('height').value);
+            const currentWeight = parseFloat(document.getElementById('current-weight').value);
+            const targetWeight = parseFloat(document.getElementById('target-weight').value);
+            const activityLevel = parseFloat(document.getElementById('activity-level').value);
+            const lossGoal = document.getElementById('loss-goal').value;
+            
+            if (!selectedGender || !age || !height || !currentWeight || !targetWeight) {
+                alert('Please fill in all fields');
+                return;
+            }
+            
+            // Calculate targets
+            const bmr = calculateBMR(selectedGender, currentWeight, height, age);
+            const tdee = calculateTDEE(bmr, activityLevel);
+            const targetCalories = calculateTargetCalories(tdee, currentWeight, targetWeight, lossGoal);
+            
+            appState.user = {
+                gender: selectedGender,
+                age,
+                height,
+                startWeight: currentWeight,
+                currentWeight,
+                targetWeight,
+                activityLevel,
+                lossGoal,
+                bmr,
+                tdee,
+                targetCalories,
+                joinDate: new Date().toISOString()
+            };
+            
+            // Initialize weight history
+            appState.weightHistory.push({
+                date: new Date().toISOString().split('T')[0],
+                weight: currentWeight
+            });
+            
+            saveToStorage();
+            document.getElementById('onboarding-screen').classList.add('hidden');
+            initializeDashboard();
+        }
+
+        function calculateBMR(gender, weight, height, age) {
+            // Mifflin-St Jeor Equation
+            if (gender === 'male') {
+                return (10 * weight) + (6.25 * height) - (5 * age) + 5;
+            } else {
+                return (10 * weight) + (6.25 * height) - (5 * age) - 161;
+            }
+        }
+
+        function calculateTDEE(bmr, activityMultiplier) {
+            return Math.round(bmr * activityMultiplier);
+        }
+
+        function calculateTargetCalories(tdee, currentWeight, targetWeight, goalType) {
+            const weightToLose = currentWeight - targetWeight;
+            let deficitPercent = 0.20; // default moderate
+            
+            if (goalType === 'conservative') deficitPercent = 0.175;
+            else if (goalType === 'aggressive') deficitPercent = 0.275;
+            
+            let target = Math.round(tdee * (1 - deficitPercent));
+            
+            // Safety floors
+            const minCalories = appState.user?.gender === 'female' ? 1200 : 1500;
+            return Math.max(target, minCalories);
+        }
+
+        // ==========================================
+        // DASHBOARD FUNCTIONS
+        // ==========================================
+        function initializeDashboard() {
+            updateDashboard();
+            renderFoodLog();
+            updateWeightDisplay();
+            checkAchievements();
+            checkSafetyWarnings();
+            renderQuickAdd();
+            
+            // Initialize weight chart
+            setTimeout(() => initWeightChart(), 100);
+        }
+
+        function updateDashboard() {
+            if (!appState.user) return;
+            
+            // Update calorie display
+            const consumed = appState.todayLog.reduce((sum, item) => sum + item.calories, 0);
+            const remaining = appState.user.targetCalories - consumed;
+            const percent = Math.min((consumed / appState.user.targetCalories) * 100, 100);
+            
+            document.getElementById('calories-remaining').textContent = remaining;
+            document.getElementById('calorie-percent').textContent = Math.round(percent) + '%';
+            document.getElementById('calorie-progress').style.strokeDashoffset = 175.9 - (175.9 * percent / 100);
+            
+            // Update macros
+            const totals = appState.todayLog.reduce((acc, item) => ({
+                protein: acc.protein + (item.protein || 0),
+                carbs: acc.carbs + (item.carbs || 0),
+                fats: acc.fats + (item.fats || 0)
+            }), { protein: 0, carbs: 0, fats: 0 });
+            
+            document.getElementById('protein-val').textContent = Math.round(totals.protein) + 'g';
+            document.getElementById('carbs-val').textContent = Math.round(totals.carbs) + 'g';
+            document.getElementById('fats-val').textContent = Math.round(totals.fats) + 'g';
+            
+            // Update weight progress
+            document.getElementById('start-weight-display').textContent = appState.user.startWeight + 'kg';
+            document.getElementById('goal-weight-display').textContent = appState.user.targetWeight + 'kg';
+            document.getElementById('current-weight-display').textContent = appState.user.currentWeight;
+            
+            const totalToLose = appState.user.startWeight - appState.user.targetWeight;
+            const lost = appState.user.startWeight - appState.user.currentWeight;
+            const progressPercent = Math.max(0, Math.min(100, (lost / totalToLose) * 100));
+            document.getElementById('weight-progress-bar').style.width = progressPercent + '%';
+            
+            // Update streak
+            document.getElementById('streak-count').textContent = appState.streak || calculateStreak();
+            
+            // Calculate next milestone
+            const milestones = [5, 10, 15, 20, 25];
+            const lostSoFar = appState.user.startWeight - appState.user.currentWeight;
+            const nextMilestone = milestones.find(m => m > lostSoFar) || 'Goal';
+            document.getElementById('next-milestone').textContent = typeof nextMilestone === 'number' ? nextMilestone + 'kg' : nextMilestone;
+        }
+
+        function calculateStreak() {
+            // Simple streak calculation based on consecutive days with entries
+            return appState.weightHistory.length > 0 ? Math.min(appState.weightHistory.length, 30) : 0;
+        }
+
+        // ==========================================
+        // FOOD SCANNING AI
+        // ==========================================
+        async function startCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
+                });
+                currentStream = stream;
+                const video = document.getElementById('camera-feed');
+                video.srcObject = stream;
+                video.classList.remove('hidden');
+                document.getElementById('scanner-placeholder').classList.add('hidden');
+                document.getElementById('btn-camera').classList.add('hidden');
+                document.getElementById('btn-capture').classList.remove('hidden');
+            } catch (e) {
+                alert('Could not access camera. Please use upload option.');
+            }
+        }
+
+        function captureImage() {
+            const video = document.getElementById('camera-feed');
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            canvas.getContext('2d').drawImage(video, 0, 0);
+            
+            // Stop camera
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+            }
+            
+            // Show captured image
+            const imageData = canvas.toDataURL('image/jpeg');
+            document.getElementById('captured-image').src = imageData;
+            document.getElementById('captured-image').classList.remove('hidden');
+            video.classList.add('hidden');
+            document.getElementById('btn-capture').classList.add('hidden');
+            document.getElementById('btn-camera').classList.remove('hidden');
+            
+            // Process image
+            processImage(canvas);
+        }
+
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    canvas.getContext('2d').drawImage(img, 0, 0);
+                    
+                    document.getElementById('captured-image').src = e.target.result;
+                    document.getElementById('captured-image').classList.remove('hidden');
+                    document.getElementById('scanner-placeholder').classList.add('hidden');
+                    
+                    processImage(canvas);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function processImage(canvas) {
+            document.getElementById('scanner-processing').classList.remove('hidden');
+            
+            try {
+                if (!mobilenetModel) {
+                    await initTensorFlow();
+                }
+                
+                // Classify image
+                const predictions = await mobilenetModel.classify(canvas);
+                console.log('AI Predictions:', predictions);
+                
+                // Map to Indian food database
+                const detected = mapPredictionToFood(predictions);
+                detectedFoodItem = detected;
+                
+                // Show results
+                setTimeout(() => {
+                    document.getElementById('scanner-processing').classList.add('hidden');
+                    document.getElementById('ai-results').classList.remove('hidden');
+                    document.getElementById('detected-food').textContent = detected.name;
+                    document.getElementById('confidence-score').textContent = Math.round(detected.confidence * 100) + '% match';
+                    document.getElementById('manual-calories').value = detected.calories;
+                }, 1000);
+                
+            } catch (e) {
+                console.error('AI processing error:', e);
+                document.getElementById('scanner-processing').classList.add('hidden');
+                alert('Could not analyze image. Please use manual entry.');
+            }
+        }
+
+        function mapPredictionToFood(predictions) {
+            // Simple mapping logic - in production this would be more sophisticated
+            const foodKeywords = {
+                'dosa': ['dosa', 'crepe', 'pancake'],
+                'idli': ['idli', 'cake', 'steam'],
+                'pizza': ['pizza', 'pie'],
+                'burger': ['burger', 'sandwich'],
+                'rice': ['rice', 'grain', 'bowl'],
+                'bread': ['bread', 'toast', 'loaf'],
+                'curry': ['curry', 'soup', 'stew', 'sauce'],
+                'vegetable': ['vegetable', 'broccoli', 'carrot', 'green']
+            };
+            
+            let bestMatch = allFoods[0]; // default
+            let highestScore = 0;
+            
+            for (const pred of predictions) {
+                const className = pred.className.toLowerCase();
+                
+                // Check against our database
+                for (const food of allFoods) {
+                    const name = food.name.toLowerCase();
+                    let score = 0;
+                    
+                    // Direct match
+                    if (className.includes(name) || name.includes(className)) {
+                        score = pred.probability * 2;
+                    }
+                    
+                    // Keyword matching
+                    for (const [key, keywords] of Object.entries(foodKeywords)) {
+                        if (name.includes(key) && keywords.some(k => className.includes(k))) {
+                            score = Math.max(score, pred.probability);
+                        }
+                    }
+                    
+                    if (score > highestScore) {
+                        highestScore = score;
+                        bestMatch = food;
+                    }
+                }
+            }
+            
+            return {
+                ...bestMatch,
+                confidence: highestScore || 0.3
+            };
+        }
+
+        function confirmFoodEntry() {
+            if (!detectedFoodItem) return;
+            
+            const portion = document.getElementById('portion-select').value;
+            const multiplier = detectedFoodItem.portions[portion] || 1;
+            const manualCals = parseInt(document.getElementById('manual-calories').value) || detectedFoodItem.calories;
+            
+            const finalCalories = Math.round(manualCals * multiplier);
+            const finalProtein = Math.round((detectedFoodItem.protein || 0) * multiplier);
+            const finalCarbs = Math.round((detectedFoodItem.carbs || 0) * multiplier);
+            const finalFats = Math.round((detectedFoodItem.fats || 0) * multiplier);
+            
+            addFoodToLog({
+                name: detectedFoodItem.name + ' (' + portion + ')',
+                calories: finalCalories,
+                protein: finalProtein,
+                carbs: finalCarbs,
+                fats: finalFats,
+                fiber: detectedFoodItem.fiber ? Math.round(detectedFoodItem.fiber * multiplier) : 0,
+                time: new Date().toLocaleTimeString(),
+                source: 'ai'
+            });
+            
+            // Reset scanner
+            document.getElementById('ai-results').classList.add('hidden');
+            document.getElementById('captured-image').classList.add('hidden');
+            document.getElementById('scanner-placeholder').classList.remove('hidden');
+            detectedFoodItem = null;
+            
+            showTab('dashboard');
+            triggerCelebration();
+        }
+
+        // ==========================================
+        // FOOD DATABASE & MANUAL ENTRY
+        // ==========================================
+        function searchFoodDatabase(query) {
+            const resultsDiv = document.getElementById('food-database-results');
+            
+            if (!query) {
+                // Show categories
+                let html = '';
+                for (const [category, foods] of Object.entries(indianFoodDatabase)) {
+                    html += `<div class="mb-2"><h4 class="text-xs font-bold text-gray-500 uppercase mb-1">${category}</h4>`;
+                    foods.slice(0, 4).forEach(food => {
+                        html += createFoodItemHTML(food);
+                    });
+                    html += '</div>';
+                }
+                resultsDiv.innerHTML = html;
+                return;
+            }
+            
+            const filtered = allFoods.filter(f => f.name.toLowerCase().includes(query.toLowerCase()));
+            resultsDiv.innerHTML = filtered.map(food => createFoodItemHTML(food)).join('');
+        }
+
+        function createFoodItemHTML(food) {
+            return `
+                <div class="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors" onclick="selectFoodFromDatabase('${food.name.replace(/'/g, "\\'")}')">
+                    <div>
+                        <div class="font-medium text-sm">${food.name}</div>
+                        <div class="text-xs text-gray-500">${food.calories} cal | P:${food.protein}g C:${food.carbs}g F:${food.fats}g</div>
+                    </div>
+                    <button class="text-blue-500"><i class="fas fa-plus-circle"></i></button>
+                </div>
+            `;
+        }
+
+        function selectFoodFromDatabase(foodName) {
+            const food = allFoods.find(f => f.name === foodName);
+            if (!food) return;
+            
+            // Show portion selector modal (simplified - just add medium portion)
+            const multiplier = food.portions.medium;
+            addFoodToLog({
+                name: food.name,
+                calories: Math.round(food.calories * multiplier),
+                protein: Math.round(food.protein * multiplier),
+                carbs: Math.round(food.carbs * multiplier),
+                fats: Math.round(food.fats * multiplier),
+                fiber: food.fiber ? Math.round(food.fiber * multiplier) : 0,
+                time: new Date().toLocaleTimeString(),
+                source: 'database'
+            });
+            
+            showTab('dashboard');
+            triggerCelebration();
+        }
+
+        function addFoodToLog(foodEntry) {
+            // Check if it's a new day
+            const today = new Date().toISOString().split('T')[0];
+            const lastEntry = appState.todayLog[appState.todayLog.length - 1];
+            
+            // Reset if new day
+            if (lastEntry && lastEntry.date !== today) {
+                appState.todayLog = [];
+            }
+            
+            foodEntry.date = today;
+            appState.todayLog.push(foodEntry);
+            
+            // Add to favorites if not already there
+            if (!appState.settings.favoriteFoods.find(f => f.name === foodEntry.name)) {
+                appState.settings.favoriteFoods.unshift({ name: foodEntry.name, calories: foodEntry.calories });
+                if (appState.settings.favoriteFoods.length > 6) {
+                    appState.settings.favoriteFoods.pop();
+                }
+            }
+            
+            saveToStorage();
+            renderFoodLog();
+            updateDashboard();
+            checkSafetyWarnings();
+        }
+
+        function renderFoodLog() {
+            const container = document.getElementById('food-log-list');
+            
+            if (appState.todayLog.length === 0) {
+                container.innerHTML = '<p class="text-gray-400 text-center py-4">No food logged yet today</p>';
+                return;
+            }
+            
+            container.innerHTML = appState.todayLog.map((item, index) => `
+                <div class="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                    <div class="flex-1">
+                        <div class="font-medium text-sm">${item.name}</div>
+                        <div class="text-xs text-gray-500">${item.time} • ${item.calories} cal</div>
+                    </div>
+                    <button onclick="removeFoodEntry(${index})" class="text-red-400 p-2 hover:text-red-600">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function removeFoodEntry(index) {
+            appState.todayLog.splice(index, 1);
+            saveToStorage();
+            renderFoodLog();
+            updateDashboard();
+        }
+
+        function renderQuickAdd() {
+            const container = document.getElementById('quick-add-buttons');
+            const favorites = appState.settings.favoriteFoods.slice(0, 4);
+            
+            if (favorites.length === 0) {
+                container.innerHTML = '<p class="text-xs text-gray-400 col-span-2 text-center">Log some foods to see quick add buttons</p>';
+                return;
+            }
+            
+            container.innerHTML = favorites.map(f => `
+                <button onclick="quickAddFood('${f.name.replace(/'/g, "\\'")}', ${f.calories})" 
+                        class="p-3 bg-gray-100 dark:bg-gray-700 rounded-lg text-sm font-medium hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors text-left">
+                    <div class="text-xs text-gray-500 mb-1">Quick Add</div>
+                    <div class="truncate">${f.name}</div>
+                    <div class="text-xs text-blue-600">${f.calories} cal</div>
+                </button>
+            `).join('');
+        }
+
+        function quickAddFood(name, calories) {
+            addFoodToLog({
+                name: name + ' (Quick)',
+                calories: calories,
+                time: new Date().toLocaleTimeString(),
+                source: 'quick'
+            });
+            showTab('dashboard');
+            triggerCelebration();
+        }
+
+        // ==========================================
+        // WEIGHT TRACKING
+        // ==========================================
+        function logWeight() {
+            const weight = parseFloat(document.getElementById('new-weight').value);
+            if (!weight || weight < 30 || weight > 200) {
+                alert('Please enter a valid weight between 30-200 kg');
+                return;
+            }
+            
+            const today = new Date().toISOString().split('T')[0];
+            
+            // Check for duplicate entry today
+            const existingIndex = appState.weightHistory.findIndex(w => w.date === today);
+            if (existingIndex >= 0) {
+                appState.weightHistory[existingIndex].weight = weight;
+            } else {
+                appState.weightHistory.push({ date: today, weight });
+            }
+            
+            // Update current weight
+            const prevWeight = appState.user.currentWeight;
+            appState.user.currentWeight = weight;
+            
+            // Check for rapid loss
+            const lastWeekEntry = appState.weightHistory[Math.max(0, appState.weightHistory.length - 8)];
+            if (lastWeekEntry) {
+                const weeklyLoss = lastWeekEntry.weight - weight;
+                const weeklyLossPercent = (weeklyLoss / lastWeekEntry.weight) * 100;
+                
+                // Safety checks
+                if (weeklyLoss > 1.5 && !appState.user.medicalSupervision) {
+                    showWarning('Rapid Weight Loss Detected', 
+                        `You've lost ${weeklyLoss.toFixed(1)}kg this week. This exceeds the safe limit of 1.5kg/week unless medically supervised.`);
+                }
+                
+                if (weight < 90 && weeklyLossPercent > 1.5) {
+                    showWarning('Excessive Loss Rate', 
+                        `Your weekly loss (${weeklyLossPercent.toFixed(1)}%) exceeds 1.5% of body weight. Consider increasing calorie intake.`);
+                }
+            }
+            
+            // Check for goal achievement
+            if (weight <= appState.user.targetWeight && prevWeight > appState.user.targetWeight) {
+                triggerMajorCelebration();
+                unlockAchievement('goal-reached');
+            }
+            
+            // Check milestones
+            const lost = appState.user.startWeight - weight;
+            const milestones = [5, 10, 15, 20];
+            milestones.forEach(m => {
+                if (lost >= m && !appState.achievements.includes(`lost-${m}kg`)) {
+                    unlockAchievement(`lost-${m}kg`);
+                    triggerCelebration();
+                }
+            });
+            
+            saveToStorage();
+            updateWeightDisplay();
+            updateDashboard();
+            document.getElementById('new-weight').value = '';
+        }
+
+        function updateWeightDisplay() {
+            if (appState.weightHistory.length === 0) return;
+            
+            // Update chart
+            updateWeightChart();
+            
+            // Update insights
+            renderInsights();
+        }
+
+        let weightChart = null;
+
+        function initWeightChart() {
+            const ctx = document.getElementById('weightChart').getContext('2d');
+            
+            if (weightChart) {
+                weightChart.destroy();
+            }
+            
+            weightChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: appState.weightHistory.map(w => w.date.slice(5)),
+                    datasets: [{
+                        label: 'Weight (kg)',
+                        data: appState.weightHistory.map(w => w.weight),
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }, {
+                        label: 'Goal',
+                        data: appState.weightHistory.map(() => appState.user.targetWeight),
+                        borderColor: '#10b981',
+                        borderDash: [5, 5],
+                        pointRadius: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: true }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            suggestedMin: Math.min(...appState.weightHistory.map(w => w.weight)) - 5,
+                            suggestedMax: Math.max(...appState.weightHistory.map(w => w.weight)) + 5
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateWeightChart() {
+            if (!weightChart) {
+                initWeightChart();
+                return;
+            }
+            
+            weightChart.data.labels = appState.weightHistory.map(w => w.date.slice(5));
+            weightChart.data.datasets[0].data = appState.weightHistory.map(w => w.weight);
+            weightChart.data.datasets[1].data = appState.weightHistory.map(() => appState.user.targetWeight);
+            weightChart.update();
+        }
+
+        function renderInsights() {
+            const container = document.getElementById('insights-container');
+            
+            if (appState.weightHistory.length < 2) {
+                container.innerHTML = '<p class="text-gray-400 text-sm">Log weight for a few days to see insights</p>';
+                return;
+            }
+            
+            const insights = [];
+            
+            // Calculate trends
+            const weights = appState.weightHistory.map(w => w.weight);
+            const current = weights[weights.length - 1];
+            const start = appState.user.startWeight;
+            const totalLost = start - current;
+            const weeksActive = Math.max(1, Math.floor(appState.weightHistory.length / 7));
+            const avgWeeklyLoss = totalLost / weeksActive;
+            
+            insights.push({
+                icon: 'fa-weight',
+                color: 'blue',
+                title: 'Total Progress',
+                value: `${totalLost.toFixed(1)}kg lost`,
+                subtext: `${((totalLost/start)*100).toFixed(1)}% of start weight`
+            });
+            
+            insights.push({
+                icon: 'fa-calendar-week',
+                color: 'purple',
+                title: 'Weekly Average',
+                value: `${avgWeeklyLoss.toFixed(2)}kg/week`,
+                subtext: avgWeeklyLoss > 1 ? '⚠️ Above safe rate' : '✅ Healthy pace'
+            });
+            
+            // Projected date
+            const remaining = current - appState.user.targetWeight;
+            if (remaining > 0 && avgWeeklyLoss > 0) {
+                const weeksLeft = remaining / avgWeeklyLoss;
+                const targetDate = new Date();
+                targetDate.setDate(targetDate.getDate() + (weeksLeft * 7));
+                insights.push({
+                    icon: 'fa-bullseye',
+                    color: 'green',
+                    title: 'Goal Projection',
+                    value: targetDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+                    subtext: `~${Math.ceil(weeksLeft)} weeks remaining`
+                });
+            }
+            
+            container.innerHTML = insights.map(i => `
+                <div class="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                    <div class="w-10 h-10 bg-${i.color}-100 dark:bg-${i.color}-900 rounded-full flex items-center justify-center flex-shrink-0">
+                        <i class="fas ${i.icon} text-${i.color}-500"></i>
+                    </div>
+                    <div class="flex-1">
+                        <div class="text-sm font-medium">${i.title}</div>
+                        <div class="text-lg font-bold text-${i.color}-600">${i.value}</div>
+                        <div class="text-xs text-gray-500">${i.subtext}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ==========================================
+        // SAFETY SYSTEM
+        // ==========================================
+        function checkSafetyWarnings() {
+            const container = document.getElementById('safety-alerts');
+            const warnings = [];
+            
+            // Check calorie intake
+            const consumed = appState.todayLog.reduce((sum, item) => sum + item.calories, 0);
+            const minCalories = appState.user.gender === 'female' ? 1200 : 1500;
+            
+            if (consumed < minCalories && consumed > 0) {
+                warnings.push({
+                    type: 'danger',
+                    message: `⚠️ Very low intake: ${consumed} cal. Minimum recommended: ${minCalories} cal. Risk of nutrient deficiency.`
+                });
+            }
+            
+            // Check weekly loss if we have history
+            if (appState.weightHistory.length >= 2) {
+                const recent = appState.weightHistory.slice(-7);
+                if (recent.length >= 2) {
+                    const weeklyLoss = recent[0].weight - recent[recent.length - 1].weight;
+                    if (weeklyLoss > 1.5) {
+                        warnings.push({
+                            type: 'warning',
+                            message: `⚠️ Lost ${weeklyLoss.toFixed(1)}kg this week. Max safe: 1.5kg unless supervised.`
+                        });
+                    }
+                }
+            }
+            
+            // Display warnings
+            if (warnings.length > 0) {
+                container.innerHTML = warnings.map(w => `
+                    <div class="p-3 ${w.type === 'danger' ? 'bg-red-100 dark:bg-red-900/30 border-red-200 dark:border-red-800' : 'bg-yellow-100 dark:bg-yellow-900/30 border-yellow-200 dark:border-yellow-800'} border rounded-lg">
+                        <p class="text-sm ${w.type === 'danger' ? 'text-red-800 dark:text-red-200' : 'text-yellow-800 dark:text-yellow-200'}">${w.message}</p>
+                    </div>
+                `).join('');
+            } else {
+                container.innerHTML = '';
+            }
+        }
+
+        function showWarning(title, message) {
+            document.getElementById('warning-title').textContent = title;
+            document.getElementById('warning-message').textContent = message;
+            document.getElementById('warning-modal').classList.remove('hidden');
+        }
+
+        function closeWarning() {
+            document.getElementById('warning-modal').classList.add('hidden');
+        }
+
+        // ==========================================
+        // ACHIEVEMENTS
+        // ==========================================
+        const achievementBadges = {
+            'lost-5kg': { icon: 'fa-star', color: 'yellow', title: '5kg Down!', desc: 'Lost first 5 kilograms' },
+            'lost-10kg': { icon: 'fa-trophy', color: 'orange', title: '10kg Champion', desc: 'Double digit loss!' },
+            'lost-15kg': { icon: 'fa-crown', color: 'purple', title: '15kg Master', desc: 'Incredible dedication' },
+            'lost-20kg': { icon: 'fa-gem', color: 'blue', title: '20kg Legend', desc: 'Transformation complete' },
+            '7-day-streak': { icon: 'fa-fire', color: 'red', title: 'Week Warrior', desc: '7 days logged' },
+            '30-day-streak': { icon: 'fa-calendar-check', color: 'green', title: 'Month Master', desc: '30 day streak' },
+            'goal-reached': { icon: 'fa-flag-checkered', color: 'green', title: 'Goal Reached!', desc: 'Target weight achieved' }
+        };
+
+        function checkAchievements() {
+            // Check streaks
+            const streak = appState.streak || calculateStreak();
+            if (streak >= 7 && !appState.achievements.includes('7-day-streak')) {
+                unlockAchievement('7-day-streak');
+            }
+            if (streak >= 30 && !appState.achievements.includes('30-day-streak')) {
+                unlockAchievement('30-day-streak');
+            }
+        }
+
+        function unlockAchievement(id) {
+            if (!appState.achievements.includes(id)) {
+                appState.achievements.push(id);
+                saveToStorage();
+                renderAchievements();
+                
+                // Show toast notification (simplified)
+                setTimeout(() => {
+                    alert(`🏆 Achievement Unlocked: ${achievementBadges[id]?.title || id}`);
+                }, 500);
+            }
+        }
+
+        function renderAchievements() {
+            const container = document.getElementById('achievements-grid');
+            
+            if (appState.achievements.length === 0) {
+                container.innerHTML = '<p class="col-span-3 text-center text-gray-400 text-sm py-4">Keep going to unlock achievements!</p>';
+                return;
+            }
+            
+            container.innerHTML = appState.achievements.map(id => {
+                const badge = achievementBadges[id] || { icon: 'fa-medal', color: 'gray', title: id, desc: '' };
+                return `
+                    <div class="text-center p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                        <div class="w-12 h-12 bg-${badge.color}-100 dark:bg-${badge.color}-900 rounded-full flex items-center justify-center mx-auto mb-2">
+                            <i class="fas ${badge.icon} text-${badge.color}-500 text-xl"></i>
+                        </div>
+                        <div class="text-xs font-bold">${badge.title}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // UI UTILITIES
+        // ==========================================
+        function showTab(tabName) {
+            // Hide all tabs
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
+            
+            // Show selected
+            document.getElementById(`${tabName}-tab`).classList.remove('hidden');
+            
+            // Update nav
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('text-blue-500');
+                btn.classList.add('text-gray-500');
+            });
+            document.querySelector(`[data-tab="${tabName}"]`)?.classList.add('text-blue-500');
+            
+            // Refresh content
+            if (tabName === 'dashboard') {
+                updateDashboard();
+                renderFoodLog();
+            } else if (tabName === 'progress') {
+                updateWeightChart();
+            }
+        }
+
+        function toggleDarkMode() {
+            document.documentElement.classList.toggle('dark');
+            appState.settings.darkMode = document.documentElement.classList.contains('dark');
+            saveToStorage();
+        }
+
+        function updateDate() {
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('current-date').textContent = new Date().toLocaleDateString('en-US', options);
+        }
+
+        function triggerCelebration() {
+            const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff'];
+            const container = document.getElementById('celebration');
+            container.classList.remove('hidden');
+            container.innerHTML = '';
+            
+            for (let i = 0; i < 30; i++) {
+                const confetti = document.createElement('div');
+                confetti.className = 'confetti';
+                confetti.style.left = Math.random() * 100 + 'vw';
+                confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.animationDelay = Math.random() * 2 + 's';
+                container.appendChild(confetti);
+            }
+            
+            setTimeout(() => {
+                container.classList.add('hidden');
+                container.innerHTML = '';
+            }, 3000);
+        }
+
+        function triggerMajorCelebration() {
+            triggerCelebration();
+            setTimeout(triggerCelebration, 500);
+            setTimeout(triggerCelebration, 1000);
+        }
+
+        // ==========================================
+        // STORAGE & EXPORT
+        // ==========================================
+        function saveToStorage() {
+            localStorage.setItem('nutritrack_data', JSON.stringify(appState));
+        }
+
+        function loadFromStorage() {
+            const saved = localStorage.getItem('nutritrack_data');
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                appState = { ...appState, ...parsed };
+                
+                // Check if we need to reset today's log (new day)
+                const today = new Date().toISOString().split('T')[0];
+                if (appState.todayLog.length > 0 && appState.todayLog[0].date !== today) {
+                    appState.todayLog = [];
+                }
+                
+                // Apply dark mode
+                if (appState.settings.darkMode) {
+                    document.documentElement.classList.add('dark');
+                }
+            }
+        }
+
+        function exportData() {
+            const dataStr = JSON.stringify(appState, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `nutritrack_backup_${new Date().toISOString().split('T')[0]}.json`;
+            link.click();
+            
+            URL.revokeObjectURL(url);
+        }
+
+        // Initialize food database display
+        searchFoodDatabase('');
+        
+        // Service Worker for PWA (simplified)
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('data:text/javascript,').catch(() => {
+                console.log('Service Worker registration skipped');
+            });
+        }
+    </script>
+</body>
+</html>
